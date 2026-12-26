@@ -45,8 +45,18 @@ node main.ts           # build the make.fun dossier into ./out
   a compass with objective diamond, minimap gold route and full chart.
 - Day/night cycle: golden afternoons, dusk lanterns, aurora ribbons,
   stars, fireflies and a rotating lighthouse sweep.
-- Layered synth audio: aurora pad chords, wind/water ambience, footsteps,
-  skiff hum that tracks speed, shard chimes and quest fanfares.
+- Storybook rendering: directional sunlight on faceted terrain, drifting
+  clouds and birds, shoreline foam and sun glints, contact shadows,
+  timber-framed houses with chimney smoke and lit windows, caped hero
+  with a hand lantern, and hundreds of trees, bushes, grass tufts,
+  mushrooms, crystals, reeds, fences and festival banners.
+- Game feel: velocity-damped movement with lean, coyote time and jump
+  buffering, landing squash and camera dip, speed FOV kick, skiff wake
+  foam and roll, typewriter dialogue, ambient petals/snow/fireflies.
+- Layered synth audio: eight-chord aurora pad progression with dreamy
+  plucks, regional ambience (birds, gulls, crickets, wind chimes, waves
+  that swell near water), surface-aware footsteps, skiff hum that tracks
+  speed, shard arpeggios and quest fanfares.
 - Title attract orbit, four-step tutorial coach and a completion screen
   with shards, landmarks, time and distance.
 

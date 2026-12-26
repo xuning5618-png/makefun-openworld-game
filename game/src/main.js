@@ -373,9 +373,11 @@
       S.player.x = 0; S.player.z = 55; S.player.y = Math.max(W.height(0, 55), 0);
       S.cam.yaw = 2.62; S.cam.pitch = 0.63; S.cam.dist = 248; S.camMode = 'god';
     } else if (name === 'village') {
+      // Character close-up: hero three-quarter front, Elder Mara and
+      // the village behind, dialogue open.
       S.timeOfDay = 0.70; S.quest = 1; S.shards = 2;
-      S.player.x = 13; S.player.z = 67; S.player.y = Math.max(W.height(13, 67), 0);
-      S.player.yaw = Math.atan2(4 - 13, 48 - 67); S.cam.yaw = S.player.yaw + 0.5; S.cam.pitch = 0.30; S.cam.dist = 40; S.camMode = 'follow';
+      S.player.x = 4; S.player.z = 52; S.player.y = Math.max(W.height(4, 52), 0);
+      S.player.yaw = 0.35; S.cam.yaw = -2.52; S.cam.pitch = 0.3; S.cam.dist = 17; S.camMode = 'follow';
       const line = 'Gather five star shards from the isles, then wake the old skiff at the dock.';
       S.dialogue = { name: 'Elder Mara', lines: [line], idx: 0, text: line, npcId: 'mara',
                      shown: line.length, shownF: line.length, done: true, progress: 1 };
@@ -477,7 +479,7 @@
       const pts = [...activePointers.values()];
       pinchDist = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
     }
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers */ }
   });
   canvas.addEventListener('pointermove', e => {
     if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -504,7 +506,10 @@
         camTargetPitch = clamp(camTargetPitch + dy * 0.005, -0.02, 1.45);
         camTargetDist = clamp(camTargetDist * Math.exp(dx * 0.004), 12, 340);
       } else {
-        camTargetYaw -= dx * 0.0052;
+        // Grab-the-world drag: pull right and the scene follows the
+        // cursor right (camera orbits the other way); pull down and
+        // the camera rises toward god view. Both axes follow the hand.
+        camTargetYaw += dx * 0.0052;
         camTargetPitch = clamp(camTargetPitch + dy * 0.0038, -0.02, 1.45);
       }
       camManualTimer = 1.6;
@@ -868,7 +873,11 @@
     }
 
     // ---- heading: capped turn rate, speed-aware on the skiff ----
-    const inputYaw = S.cam.yaw + Math.atan2(ix, iz);
+    // Camera forward is (sin yaw, cos yaw); the lookAt screen-right
+    // vector is (-cos yaw, sin yaw), i.e. heading yaw - PI/2. So D
+    // (ix=+1) must SUBTRACT atan2(ix, iz): with a plus, A/D were
+    // mirrored (A walked screen-right). W/S were already correct.
+    const inputYaw = S.cam.yaw - Math.atan2(ix, iz);
     let appliedYaw = 0;
     if (wantMove) {
       const turnRate = S.riding ? 0.95 + S.speedNorm * 1.45
@@ -1335,7 +1344,17 @@
     get discovered() { return S.discovered.size; },
     get camMode() { return S.camMode; },
     get cam() { return { yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist }; },
+    get playerExact() { return { x: S.player.x, z: S.player.z, yaw: S.player.yaw }; },
     setCam: setCamMode,
+    // Direction-test hooks: pin the orbit camera at an azimuth and
+    // stop all momentum so WASD displacement can be projected onto
+    // the screen forward/right vectors.
+    setCamYaw(yaw, pitch, dist) {
+      S.camMode = 'orbit';
+      S.cam.yaw = yaw; S.cam.pitch = pitch ?? 0.5; S.cam.dist = dist ?? 60;
+      syncCamera(); camManualTimer = 30;
+    },
+    halt() { vel.x = 0; vel.z = 0; S.speed = 0; S.moving = false; },
     start: startGame,
     teleport(x, z) { S.player.x = x; S.player.z = z; S.player.y = Math.max(W.height(x, z), 0); },
     talk() { const npc = nearestNPC(); if (npc) startDialogue(npc); return !!npc; },

@@ -709,25 +709,41 @@
   // ---------- dynamic geometry ----------
   function drawFigure(B, x, y, z, yaw, phase, coat, opts) {
     opts = opts || {};
+    const t = opts.t || 0;
     const moving = opts.moving ? 1 : 0;
-    const swing = Math.sin(phase) * 0.75 * moving;
-    const bob = Math.abs(Math.sin(phase)) * 0.16 * moving;
+    const air = opts.air ? 1 : 0;
+    // Stride: legs swing from the hip, arms counter-swing from the
+    // shoulder; idle keeps a gentle sway + breathing so figures
+    // never freeze. Airborne: legs trail, arms spread for balance
+    // (or swept wide when gliding).
+    const swing = Math.sin(phase) * 0.8 * moving;
+    const idleSway = Math.sin(t * 1.9 + x * 0.7 + z * 0.3) * 0.07 * (1 - moving);
+    const bob = Math.abs(Math.sin(phase)) * 0.17 * moving
+      + Math.sin(t * 2.1 + x) * 0.035 * (1 - moving) * (1 - air);
     const squash = opts.squash || 0;
     const sy = 1 - squash, sxz = 1 + squash * 0.6;
     const T = xf(x, y + bob, z, yaw, opts.leanFwd || 0, opts.lean || 0);
     const P = (lx, ly, lz) => T([lx * sxz, ly * sy, lz * sxz]);
-    const box = (cx, cy, cz, w, h, d, colTop, colSide, glow, pitch, roll) => {
-      // local box through figure transform (pitch = swing around X)
+    const sph = (lx, ly, lz, r, col, glow, seg) => {
+      const c = P(lx, ly, lz);
+      B.sphere(c[0], c[1], c[2], r, col, 1, glow || 0, seg || 9);
+    };
+    // Local box; pitch swings around X through its base centre,
+    // roll around Z. With top=true the box hangs DOWN from cy
+    // (limbs pivot at hip/shoulder instead of ankle/wrist).
+    const box = (cx, cy, cz, w, h, d, colTop, colSide, glow, pitch, roll, top) => {
       const c = Math.cos(pitch || 0), s = Math.sin(pitch || 0);
       const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
       const corner = (lx, ly, lz) => {
         let px = lx, py = ly, pz = lz;
-        let t = px * cr - py * sr; py = px * sr + py * cr; px = t;
-        t = py * c - pz * s; pz = py * s + pz * c; py = t;
+        let tt = px * cr - py * sr; py = px * sr + py * cr; px = tt;
+        tt = py * c - pz * s; pz = py * s + pz * c; py = tt;
         return P(cx + px, cy + py, cz + pz);
       };
-      const a = w / 2, b = d / 2;
-      const v = [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-a, h, -b], [a, h, -b], [a, h, b], [-a, h, b]].map(p => corner(p[0], p[1], p[2]));
+      const a = w / 2, b = d / 2, y0 = top ? -h : 0, y1 = top ? 0 : h;
+      const v = [[-a, y0, -b], [a, y0, -b], [a, y0, b], [-a, y0, b],
+                 [-a, y1, -b], [a, y1, -b], [a, y1, b], [-a, y1, b]]
+        .map(p => corner(p[0], p[1], p[2]));
       const side = colSide || colTop;
       B.quad(v[4], v[5], v[6], v[7], colTop, glow);
       B.quad(v[3], v[2], v[6], v[7], side, glow);
@@ -735,53 +751,184 @@
       B.quad(v[2], v[1], v[5], v[6], side, glow);
       B.quad(v[0], v[3], v[7], v[4], side, glow);
     };
-    // legs + boots
-    box(-0.42, 0.55, 0, 0.52, 1.5, 0.58, '#4a4a68', '#3e3e58', 0, swing);
-    box(0.42, 0.55, 0, 0.52, 1.5, 0.58, '#4a4a68', '#3e3e58', 0, -swing);
-    box(-0.42, 0.05, 0.22 + Math.sin(swing) * 0.9, 0.56, 0.5, 0.95, '#5d4030', '#4c3428');
-    box(0.42, 0.05, 0.22 - Math.sin(swing) * 0.9, 0.56, 0.5, 0.95, '#5d4030', '#4c3428');
-    // coat torso (tapered look via two stacked boxes) + belt + scarf
-    box(0, 1.85, 0, 1.85, 1.5, 1.15, coat, coat);
-    box(0, 3.2, 0, 1.55, 1.25, 1.0, coat, coat);
-    box(0, 2.95, 0, 1.68, 0.34, 1.1, '#6e4a2c', '#5d3e24');
-    box(0, 2.95, 0.58, 0.5, 0.36, 0.12, '#ffd166', '#ffd166', 0.4);
-    box(0, 4.32, 0, 1.3, 0.42, 1.05, opts.scarf || '#ffd166', opts.scarf || '#ffd166', 0.1);
-    // arms
-    box(-1.05, 2.35, 0, 0.46, 1.9, 0.5, coat, coat, 0, -swing * 0.85, 0.14);
-    box(1.05, 2.35, 0, 0.46, 1.9, 0.5, coat, coat, 0, swing * 0.85, -0.14);
-    // head, hair cap, hat with feather
-    const head = P(0, 5.25, 0);
-    B.sphere(head[0], head[1], head[2], 0.78, '#f2c49b', 1.05, 0, 10);
-    const nose = P(0, 5.18, 0.78);
-    B.sphere(nose[0], nose[1], nose[2], 0.16, '#e8a87e', 1, 0, 6);
+    const skin = opts.skin || '#f2c49b';
+    const hair = opts.hair || '#6b4632';
+    const trim = opts.trim || '#ffd166';
+    const dark = '#3e3e58';
+    // ---- legs: trousers from the hip, cuffed boots with toe caps.
+    // Foot lands forward (+z) when its leg swings forward.
     for (const side of [-1, 1]) {
-      const eye = P(side * 0.3, 5.42, 0.7);
-      B.sphere(eye[0], eye[1], eye[2], 0.1, '#2a2a3a', 1, 0, 6);
-      const cheek = P(side * 0.52, 5.08, 0.58);
-      B.sphere(cheek[0], cheek[1], cheek[2], 0.17, '#f2a0a0', 0.8, 0.05, 6);
+      const legSwing = (side < 0 ? swing : -swing) + idleSway * side;
+      const pitch = air ? 0.55 + side * 0.18 : -legSwing;
+      box(side * 0.42, 2.02, 0, 0.54, 1.5, 0.6, '#4a4a68', dark, 0, pitch, side * 0.03, true);
+      const fy = 2.02 - Math.cos(pitch) * 1.5, fz = -Math.sin(pitch) * 1.5;
+      box(side * 0.42, Math.max(fy - 0.42, 0.02), fz + 0.18, 0.58, 0.46, 1.0,
+        '#6b4a30', '#54382a', 0, air ? pitch * 0.7 : 0);
+      box(side * 0.42, Math.max(fy - 0.02, 0.44), fz + 0.02, 0.62, 0.3, 0.66,
+        '#8a6238', '#75522e', 0, air ? pitch * 0.7 : 0); // boot cuff
     }
-    const brim = P(0, 5.78, 0);
-    B.cyl(brim[0], brim[1], brim[2], 1.18, 1.18, 0.16, opts.hat || '#2e7d86', 12);
-    const crown = P(0, 5.9, 0);
-    B.cone(crown[0], crown[1], crown[2], 0.82, 1.15, opts.hat || '#2e7d86', 10);
-    const feather = P(0.62, 6.5, -0.2);
-    B.cone(feather[0], feather[1], feather[2], 0.2, 1.5, '#ff8fab', 6, 0.15);
-    // cape: two triangles streaming behind
-    const capeTopL = P(-0.8, 4.45, -0.55), capeTopR = P(0.8, 4.45, -0.55);
-    const flutter = Math.sin((opts.t || 0) * 6 + phase) * 0.3;
-    const capeBot = P(0, 1.15, -1.7 - (opts.capeStream || 0) + flutter * 0.4);
-    B.tri(capeTopL, capeTopR, capeBot, opts.cape || '#c94f6d', 0.04);
-    B.tri(capeTopR, capeTopL, capeBot, opts.cape || '#c94f6d', 0.04);
-    if (opts.lantern) {
-      const lp = P(1.35, 2.15 + Math.sin(phase) * 0.2 * moving, 0.55);
-      B.box(lp[0], lp[1], lp[2], 0.62, 0.82, 0.62, yaw, '#ffca6a', '#ffca6a', 1.5);
-      B.cone(lp[0], lp[1] + 0.82, lp[2], 0.55, 0.5, '#8a4a3a', 4, 0, yaw + 0.4);
+    // ---- torso: layered coat — skirt, chest, cream shirt front,
+    // gold-trimmed lapels, buttons, belt with buckle, satchel strap.
+    box(0, 1.8, 0, 1.95, 1.55, 1.22, coat, coat);
+    box(0, 1.72, 0, 2.05, 0.3, 1.3, trim, trim, 0.15);            // hem trim
+    box(0, 3.18, 0, 1.6, 1.3, 1.05, coat, coat);
+    box(0, 3.3, 0.5, 0.78, 1.05, 0.14, '#fdf3dc', '#f0e0bc');     // shirt front
+    for (const side of [-1, 1])
+      box(side * 0.52, 3.22, 0.52, 0.3, 1.18, 0.12, trim, trim, 0.2, 0, side * 0.16); // lapels
+    for (let i = 0; i < 3; i++) sph(0, 3.62 + i * 0.34, 0.6, 0.09, trim, 0.5, 6);    // buttons
+    box(0, 2.92, 0, 1.74, 0.36, 1.16, '#6e4a2c', '#5d3e24');      // belt
+    box(0, 2.92, 0.6, 0.52, 0.38, 0.12, trim, trim, 0.5);         // buckle
+    box(0, 3.55, 0.56, 0.34, 1.7, 0.1, '#8a6238', '#75522e', 0, 0, 0.62); // strap
+    box(-1.08, 2.5, 0.18, 0.62, 0.78, 0.5, '#a67c46', '#8a6238'); // satchel
+    box(-1.08, 3.08, 0.18, 0.66, 0.22, 0.54, '#c98a4d', '#a67c46');
+    sph(-1.08, 2.95, 0.48, 0.11, trim, 0.5, 6);
+    // potion bottle glowing at the belt
+    sph(0.78, 2.62, 0.42, 0.21, '#7fe0c3', 1.1, 8);
+    box(0.78, 2.8, 0.42, 0.16, 0.22, 0.16, '#6e4a2c', '#5d3e24');
+    // shoulders + scarf with fluttering tails
+    sph(-0.92, 4.32, 0, 0.42, coat, 0, 9);
+    sph(0.92, 4.32, 0, 0.42, coat, 0, 9);
+    const scarf = opts.scarf || '#ffd166';
+    box(0, 4.3, 0, 1.34, 0.44, 1.08, scarf, scarf, 0.12);
+    box(0, 4.62, 0.34, 0.62, 0.3, 0.5, scarf, scarf, 0.12);       // scarf knot
+    for (const side of [-1, 1]) {
+      const flut = Math.sin(t * 5.2 + side * 1.7 + phase) * 0.16;
+      const stream = (opts.capeStream || 0) * 0.55;
+      const a1 = P(side * 0.3, 4.45, -0.5), a2 = P(side * 0.62, 4.45, -0.5);
+      const b1 = P(side * 0.42 + flut, 3.35, -0.95 - stream);
+      const b2 = P(side * 0.74 + flut, 3.35, -0.95 - stream);
+      B.quad(a1, a2, b2, b1, scarf, 0.1);
+      B.quad(a2, a1, b1, b2, scarf, 0.1);
+    }
+    // ---- arms from the shoulder, counter-swinging; skin hands,
+    // gold cuffs. Lantern hand stays steadier than the free arm.
+    for (const side of [-1, 1]) {
+      const holdsLantern = opts.lantern && side > 0;
+      let armSwing = (side < 0 ? -swing : swing) * 0.9 - idleSway * side * 1.6;
+      if (holdsLantern) armSwing *= 0.35;
+      const pitch = air ? (opts.glide ? 1.25 : 0.75) : -armSwing;
+      const roll = side * (air ? (opts.glide ? 1.15 : 0.55) : 0.13 + Math.abs(swing) * 0.05);
+      box(side * 1.02, 4.32, 0, 0.48, 1.92, 0.52, coat, coat, 0, pitch, roll, true);
+      const hy = 4.32 - Math.cos(pitch) * 1.92, hz = -Math.sin(pitch) * 1.92;
+      const hx = side * (1.02 + Math.sin(Math.abs(roll)) * 1.55);
+      box(hx, hy + 0.28, hz, 0.56, 0.34, 0.6, trim, trim, 0.2, pitch, roll, true); // cuff
+      sph(hx, hy - 0.12, hz + 0.05, 0.27, skin, 0, 8);                              // hand
+      if (holdsLantern) opts._lanternAt = [hx, hy - 0.35, hz + 0.3];
+    }
+    // ---- head: hair mass behind/beside, ears, brows, smile.
+    const headTilt = Math.sin(t * 1.3 + x) * 0.03 * (1 - moving);
+    sph(0, 5.28 + headTilt, -0.14, 0.84, hair, 0, 11);            // hair back
+    if (opts.longHair) box(0, 3.7, -0.62, 1.25, 1.9, 0.42, hair, hair);
+    if (opts.bun) sph(0, 6.02, -0.52, 0.42, hair, 0, 9);
+    sph(0, 5.26, 0.05, 0.78, skin, 0, 11);                        // face
+    for (const side of [-1, 1]) {
+      sph(side * 0.74, 5.24, 0.02, 0.19, skin, 0, 7);             // ears
+      sph(side * 0.66, 5.5, -0.3, 0.34, hair, 0, 8);              // side hair
+      sph(side * 0.29, 5.44, 0.74, 0.105, '#2a2a3a', 0.15, 7);    // eyes
+      sph(side * 0.33, 5.5, 0.82, 0.04, '#ffffff', 0.7, 5);       // eye shine
+      box(side * 0.29, 5.62, 0.72, 0.3, 0.09, 0.08, hair, hair, 0, 0, side * -0.18); // brows
+      sph(side * 0.52, 5.1, 0.62, 0.18, '#f2a0a0', 0.1, 7);       // cheeks
+    }
+    sph(0, 5.2, 0.82, 0.16, '#e8a87e', 0, 7);                     // nose
+    box(0, 4.96, 0.74, 0.34, 0.09, 0.08, '#b45a4a', '#b45a4a');   // smile
+    if (opts.beard) {
+      sph(0, 4.78, 0.42, 0.58, opts.beard, 0, 10);
+      sph(0, 5.02, 0.66, 0.34, opts.beard, 0, 8);
+    }
+    if (opts.glasses) for (const side of [-1, 1]) {
+      const g = P(side * 0.3, 5.44, 0.86);
+      B.cyl(g[0], g[1] - 0.24, g[2], 0.25, 0.25, 0.48, '#c9a24d', 10, 0.4);
+    }
+    // ---- hat: banded brim, tapered crown, two-tone feather.
+    const hat = opts.hat || '#2e7d86';
+    const brim = P(0, 5.8, 0);
+    B.cyl(brim[0], brim[1], brim[2], 1.22, 1.14, 0.17, hat, 14);
+    const band = P(0, 5.95, 0);
+    B.cyl(band[0], band[1], band[2], 0.86, 0.82, 0.3, trim, 12, 0.25);
+    const crown = P(0, 6.08, 0);
+    B.cone(crown[0], crown[1], crown[2], 0.8, 1.05, hat, 12);
+    sph(0, 7.08, 0, 0.17, trim, 0.6, 7);                          // crown tip bead
+    const fBase = P(0.66, 6.35, -0.18);
+    B.cone(fBase[0], fBase[1], fBase[2], 0.21, 1.55, '#ff8fab', 7, 0.2);
+    const fTip = P(0.8, 7.35, -0.34);
+    B.cone(fTip[0], fTip[1], fTip[2], 0.13, 0.85, '#ffd166', 6, 0.35);
+    if (opts.flower) {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        sph(-0.72 + Math.sin(a) * 0.22, 6.0 + Math.cos(a) * 0.22, 0.42, 0.16, '#ffb7d5', 0.35, 6);
+      }
+      sph(-0.72, 6.0, 0.5, 0.13, '#ffd166', 0.6, 6);
+    }
+    // ---- cape: three fluttering strips, crimson outside with a
+    // gold hem, streaming with speed.
+    const capeCol = opts.cape || '#c94f6d';
+    const stream = opts.capeStream || 0;
+    for (let strip = -1; strip <= 1; strip++) {
+      const wave = Math.sin(t * 6.3 + strip * 1.9 + phase * 1.4) * 0.22;
+      const topL = P(strip * 0.56 - 0.3, 4.48, -0.58);
+      const topR = P(strip * 0.56 + 0.3, 4.48, -0.58);
+      const midL = P(strip * 0.68 - 0.36 + wave * 0.5, 2.95, -1.05 - stream * 0.7);
+      const midR = P(strip * 0.68 + 0.36 + wave * 0.5, 2.95, -1.05 - stream * 0.7);
+      const botL = P(strip * 0.8 - 0.42 + wave, 1.3 + Math.abs(strip) * 0.22, -1.55 - stream);
+      const botR = P(strip * 0.8 + 0.42 + wave, 1.3 + Math.abs(strip) * 0.22, -1.55 - stream);
+      B.quad(topL, topR, midR, midL, capeCol, 0.05);
+      B.quad(topR, topL, midL, midR, capeCol, 0.05);
+      B.quad(midL, midR, botR, botL, capeCol, 0.05);
+      B.quad(midR, midL, botL, botR, capeCol, 0.05);
+      const hemL = P(strip * 0.8 - 0.42 + wave, 1.02 + Math.abs(strip) * 0.22, -1.62 - stream);
+      const hemR = P(strip * 0.8 + 0.42 + wave, 1.02 + Math.abs(strip) * 0.22, -1.62 - stream);
+      B.quad(botL, botR, hemR, hemL, trim, 0.3);
+      B.quad(botR, botL, hemL, hemR, trim, 0.3);
+    }
+    sph(-0.72, 4.52, -0.42, 0.2, trim, 0.6, 7);                   // cape clasps
+    sph(0.72, 4.52, -0.42, 0.2, trim, 0.6, 7);
+    // ---- hand lantern: framed glass, warm core, additive halo.
+    if (opts.lantern && opts._lanternAt) {
+      const [lx, ly, lz] = opts._lanternAt;
+      const sway = Math.sin(t * 3.1 + phase) * 0.07;
+      const lp = P(lx + sway, ly - 0.55, lz);
+      box(lx + sway, ly - 0.12, lz, 0.1, 0.34, 0.1, '#5d3e24', '#4c3428'); // handle stem
+      B.box(lp[0], lp[1] + 0.62, lp[2], 0.78, 0.16, 0.78, yaw, '#8a4a3a', '#75402f');
+      B.cone(lp[0], lp[1] + 0.78, lp[2], 0.62, 0.5, '#8a4a3a', 4, 0, yaw + Math.PI / 4);
+      B.box(lp[0], lp[1], lp[2], 0.64, 0.66, 0.64, yaw, '#ffca6a', '#ffb84d', 1.7);
+      B.sphere(lp[0], lp[1] + 0.33, lp[2], 0.27, '#fff3cf', 1.25, 2.2, 9);
+      B.box(lp[0], lp[1] - 0.16, lp[2], 0.74, 0.16, 0.74, yaw, '#8a4a3a', '#75402f');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const post = P(lx + sway + sx * 0.34, ly - 0.55, lz + sz * 0.34);
+        B.box(post[0], post[1], post[2], 0.11, 0.78, 0.11, yaw, '#5d3e24', '#4c3428');
+      }
+      if (opts.alpha) {
+        const halo = 1.35 + Math.sin(t * 7.3) * 0.12 + (opts.night || 0) * 0.9;
+        opts.alpha.sphere(lp[0], lp[1] + 0.33, lp[2], halo, '#ffca6a', 1, 1.15, 10, 6);
+      }
+    }
+    // ---- signature props for NPCs.
+    if (opts.staff) {
+      const sp = P(-1.45, 0, 0.35);
+      B.cyl(sp[0], sp[1], sp[2], 0.11, 0.09, 6.4, '#6e5236', 7);
+      sph(-1.45, 6.62, 0.35, 0.34, '#a8ffd8', 1.5, 9);
+      sph(-1.45, 6.62, 0.35, 0.18, '#ffffff', 1.8, 7);
+    }
+    if (opts.rod) {
+      const rp = P(1.3, 2.6, 0.4), tip = P(2.6, 6.4, 2.6);
+      B.quad([rp[0] - 0.07, rp[1], rp[2]], [rp[0] + 0.07, rp[1], rp[2]],
+             [tip[0] + 0.04, tip[1], tip[2]], [tip[0] - 0.04, tip[1], tip[2]], '#8a6238');
+      const bobber = P(2.6, 3.4 + Math.sin(t * 2.4) * 0.14, 3.4);
+      B.sphere(bobber[0], bobber[1], bobber[2], 0.2, '#e0586a', 1, 0.4, 7);
     }
     if (opts.glide) {
-      // aurora wing
-      const wl = P(-4.6, 4.9, -0.8), wr = P(4.6, 4.9, -0.8), wc = P(0, 4.55, 0.4), wb = P(0, 4.7, -1.6);
-      B.tri(wl, wc, wb, '#7fe0c3', 0.65); B.tri(wc, wr, wb, '#7fe0c3', 0.65);
-      B.tri(wc, wl, wb, '#5cc8a8', 0.65); B.tri(wr, wc, wb, '#5cc8a8', 0.65);
+      // aurora wing, layered feathers
+      for (const side of [-1, 1]) {
+        for (let f = 0; f < 3; f++) {
+          const reach = 4.9 - f * 0.85, drop = f * 0.42;
+          const tip = P(side * reach, 5.0 - drop + Math.sin(t * 9 + f) * 0.12, -0.9 - f * 0.35);
+          const root = P(side * 0.5, 4.6, 0.35);
+          const tail = P(side * (1.6 - f * 0.3), 4.55 - drop * 0.6, -1.7);
+          const col = ['#7fe0c3', '#5cc8a8', '#3fae94'][f];
+          B.tri(root, tip, tail, col, 0.7);
+          B.tri(tip, root, tail, col, 0.7);
+        }
+      }
     }
   }
 
@@ -832,11 +979,13 @@
     if (S.riding) {
       drawSkiff(B, P.x, P.y, P.z, P.yaw, S.skiffRoll || 0, S.skiffPitch || 0, t);
       drawFigure(B, P.x, P.y + 2.0, P.z, P.yaw, 0, '#2e7d86',
-        { moving: false, lean: (S.lean || 0) * 0.6, leanFwd: S.leanFwd || 0, squash: S.squash || 0, lantern: true, t });
+        { moving: false, lean: (S.lean || 0) * 0.6, leanFwd: S.leanFwd || 0, squash: S.squash || 0,
+          lantern: true, alpha: A, night, capeStream: clamp(S.speed / 16, 0, 2.0), t });
     } else {
       drawFigure(B, P.x, P.y, P.z, P.yaw, P.walkPhase, '#2e7d86',
-        { moving: S.moving && P.grounded, lean: S.lean || 0, leanFwd: S.leanFwd || 0,
-          squash: S.squash || 0, lantern: true, glide: S.gliding,
+        { moving: S.moving && P.grounded, air: !P.grounded,
+          lean: S.lean || 0, leanFwd: S.leanFwd || 0,
+          squash: S.squash || 0, lantern: true, alpha: A, night, glide: S.gliding,
           capeStream: clamp(S.speed / 14, 0, 2.2), t });
       drawSkiff(B, S.skiff.x, S.skiff.y, S.skiff.z, S.skiff.yaw, S.skiff.roll || 0, S.skiff.pitch || 0, t);
     }
@@ -844,11 +993,20 @@
     const gy = Math.max(W.height(P.x, P.z), 0.05);
     A.disc(P.x, gy + 0.22, P.z, 2.5 + Math.sin(t * 4) * 0.3, '#ffd166', 0.9, 20);
     A.disc(P.x, gy + 0.24, P.z, 1.7, '#fff3cf', 0.9, 20);
-    // NPCs
+    // NPCs, each with a signature silhouette: Mara's bun + glowing
+    // staff + glasses, Pip's fishing rod, Sana's long hair + blossom,
+    // Rook's grey beard + lantern.
+    const NPC_STYLE = {
+      mara: { hair: '#d8d3c8', bun: true, glasses: true, staff: true, scarf: '#ffd166', trim: '#ffd166' },
+      pip: { hair: '#3a2e28', rod: true, scarf: '#fdf3dc', trim: '#8fe3a8' },
+      sana: { hair: '#4a2c3a', longHair: true, flower: true, scarf: '#ffffff', trim: '#ffb7d5' },
+      rook: { hair: '#9aa4b2', beard: '#c8cfd8', lantern: true, alpha: A, night, scarf: '#ffd166', trim: '#ffd166' },
+    };
     for (const npc of W.NPCS) {
       const ny = Math.max(W.height(npc.x, npc.z), 0);
       drawFigure(B, npc.x, ny, npc.z, Math.atan2(P.x - npc.x, P.z - npc.z), t * 1.4 + npc.x,
-        npc.color, { moving: false, hat: npc.color, scarf: '#ffffff', cape: npc.color, t });
+        npc.color, Object.assign({ moving: false, hat: npc.color, cape: npc.color, t },
+          NPC_STYLE[npc.id] || {}));
       A.disc(npc.x, ny + 0.2, npc.z, 1.9, '#10233a', 0, 14);
     }
     // star shards: spinning crystals + light pillars

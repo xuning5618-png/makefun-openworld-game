@@ -6,18 +6,30 @@
   const W = window.OW_WORLD;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
+  const rgbCache = new Map();
   function hexRgb(h) {
-    if (h[0] !== '#') { const m = h.match(/\d+/g); return [ +m[0], +m[1], +m[2] ]; }
-    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    let v = rgbCache.get(h);
+    if (v) return v;
+    if (h[0] !== '#') { const m = h.match(/\d+/g); v = [ +m[0], +m[1], +m[2] ]; }
+    else v = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    if (rgbCache.size > 4000) rgbCache.clear();
+    rgbCache.set(h, v);
+    return v;
   }
+  const shadeCache = new Map();
   function mix(c1, c2, t) {
     const a = hexRgb(c1), b = hexRgb(c2);
     return 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], clamp(t, 0, 1)))).join(',') + ')';
   }
   function shade(hex, f, fog, fogT) {
-    const a = hexRgb(hex).map(v => clamp(v * f, 0, 255));
-    const b = hexRgb(fog);
-    return 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], clamp(fogT, 0, 1)))).join(',') + ')';
+    const key = hex + '|' + (f * 40 | 0) + '|' + fog + '|' + (fogT * 40 | 0);
+    let out = shadeCache.get(key);
+    if (out) return out;
+    const a = hexRgb(hex), b = hexRgb(fog), ft = clamp(fogT, 0, 1);
+    out = 'rgb(' + [0, 1, 2].map(i => Math.round(lerp(clamp(a[i] * f, 0, 255), b[i], ft))).join(',') + ')';
+    if (shadeCache.size > 6000) shadeCache.clear();
+    shadeCache.set(key, out);
+    return out;
   }
 
   // Precomputed terrain grid.
@@ -1069,7 +1081,7 @@
       void sideX; void fwd;
     }
     function drawSkiff(x, y, z, facing) {
-      const bob = Math.sin(t * 2.6) * 0.22 + (S.skiffBob || 0);
+      const bob = Math.sin(t * 2.6) * 0.12; // wave bob already baked into y by main
       blobShadow(x, z, 5.2, 0.30);
       box(x, y + bob, z, 4.6, 1.5, 10.5, facing, '#a9713f', '#7d5228', '#96652f');
       box(x, y + 1.28 + bob, z, 4.85, 0.42, 10.75, facing, '#3f8f8a', '#2f6f6a', '#37907f'); // painted stripe

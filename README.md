@@ -12,12 +12,16 @@ Observatory on the snowpeak. Follow a six-quest story — speak with Elder
 Mara, gather five star shards, wake the skiff, ride the buoy trial and
 relight the Ninth Beacon before the aurora fades.
 
-Rendered by an original pinhole-camera 3D engine on plain Canvas 2D:
-an analytic heightfield world of painter-sorted, fogged low-poly terrain,
-solid houses, lighthouse, torii gates, ruins and waterfall, a day/night
-cycle with aurora ribbons and fireflies, and a living minimap with a gold
-route plus a full parchment chart. Zero libraries, zero network, zero
-external assets — every sound is synthesized with WebAudio.
+Rendered by an original hand-written WebGL 3D engine (no libraries):
+a merged low-poly heightfield archipelago with directional sunlight,
+animated water with shoreline foam, a gradient sky dome with stars and
+aurora curtains, solid houses, lighthouse, torii gates, ruins and a
+waterfall, plus a living minimap with a gold route and a full parchment
+chart. The camera is a fully adjustable god-orbit rig — drag to rotate,
+wheel to zoom from close third-person to a whole-archipelago overview,
+Q/E to tilt — with 1/2/3 presets for follow, god view and free orbit.
+Zero libraries, zero network, zero external assets — every sound is
+synthesized with WebAudio.
 
 ## Play
 
@@ -30,7 +34,9 @@ node main.ts           # build the make.fun dossier into ./out
 
 ## Controls
 
-- **WASD / arrows** move · **drag mouse** look · **wheel** camera distance
+- **1 / 2 / 3** camera presets: follow · **god view** · free orbit (or the on-screen buttons)
+- **Drag mouse** orbit azimuth + pitch · **wheel** zoom 12–340 · **Q / E** tilt pitch (E tap still talks) · right/middle-drag tilt+zoom · pinch on touch
+- **WASD / arrows** move (camera-relative, also in god view)
 - **SHIFT** sprint (stamina) · **SPACE** jump, hold in air to glide
 - **E** talk / light the beacon · **F** board or leave the hover-skiff
 - **M** parchment chart · **P** pause · **N** mute · **R** new voyage

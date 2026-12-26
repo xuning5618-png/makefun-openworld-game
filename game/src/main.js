@@ -62,7 +62,7 @@
     timeOfDay: 0.72, // start in golden late afternoon so the aurora wakes early
     player: { x: 0, z: 78, y: 0, vy: 0, vx: 0, vz: 0, yaw: Math.PI, walkPhase: 0, grounded: true },
     skiff: { x: -6, z: 8, y: 0.4, yaw: Math.PI, roll: 0, pitch: 0, bob: 0 },
-    cam: { yaw: Math.PI, pitch: 0.34, dist: 30 },
+    cam: { yaw: Math.PI, pitch: 0.34, dist: 30 }, camMode: 'follow',
     riding: false, moving: false, speed: 0, stamina: 1,
     quest: 0, shards: 0, gatesDone: 0, beaconLit: false,
     dialogue: null, banner: null, tutorial: null, prompt: null,
@@ -94,7 +94,7 @@
   let jumpBuffer = 0, wasGliding = false, glideTime = 0;
   let camTargetYaw = S.cam.yaw, camTargetPitch = S.cam.pitch;
   let camYawSmooth = S.cam.yaw, camPitchSmooth = S.cam.pitch;
-  let zoomOffset = 0, dialogueZoom = 0, camManualTimer = 0;
+  let camTargetDist = 30, dialogueZoom = 0, camManualTimer = 0;
   let wakeAcc = 0, dustAcc = 0, streakAcc = 0, glideTrailAcc = 0;
   let ambientAcc = 0, ambientType = 'pollen', ambientTimer = 0, ambientCount = 0;
   let wasOnWater = false, rippleTimer = 0, blipCounter = 0;
@@ -301,10 +301,27 @@
   function syncCamera() {
     camTargetYaw = camYawSmooth = S.cam.yaw;
     camTargetPitch = camPitchSmooth = S.cam.pitch;
-    zoomOffset = S.cam.dist - (S.riding ? 40 : 30);
+    camTargetDist = S.cam.dist;
     S.camFocus.x = S.player.x; S.camFocus.z = S.player.z;
     S.camFocus.y = S.player.y + 4.5;
   }
+  // ---- adjustable god-orbit camera presets ----
+  // 1 follow: close third-person, auto-follows heading.
+  // 2 god: high adjustable overview of the whole archipelago.
+  // 3 orbit: free mid-distance orbit. In every mode: drag rotates
+  // azimuth+pitch, wheel zooms 12..340, Q/E tilt pitch, right/middle
+  // drag tilts + zooms. Movement stays camera-relative throughout.
+  function setCamMode(mode) {
+    S.camMode = mode;
+    if (mode === 'follow') { camTargetPitch = 0.34; camTargetDist = S.riding ? 42 : 30; }
+    else if (mode === 'god') { camTargetPitch = 1.18; camTargetDist = 235; }
+    else { camTargetPitch = 0.58; camTargetDist = 64; }
+    camManualTimer = 2.2;
+    document.querySelectorAll('#cambar button').forEach(b =>
+      b.classList.toggle('active', b.dataset.cam === mode));
+  }
+  document.querySelectorAll('#cambar button').forEach(b =>
+    b.addEventListener('click', () => { A.init(); setCamMode(b.dataset.cam); }));
   function resetFeel() {
     vel.x = 0; vel.z = 0; prevSpeed = 0; accelAlong = 0; yawRate = 0;
     S.speed = 0; S.speedNorm = 0; S.moving = false; S.sprinting = false;
@@ -323,7 +340,7 @@
     A.init();
     S.tutStep = 1;
     S.cam.yaw = S.player.yaw; S.cam.pitch = 0.34; S.cam.dist = 30;
-    syncCamera();
+    syncCamera(); setCamMode('follow');
     banner('Emberwick Village');
     refreshQuestText();
   }
@@ -337,6 +354,7 @@
     S.skiff.x = -6; S.skiff.z = 8; S.skiff.yaw = Math.PI;
     S.skiff.y = Math.max(W.height(-6, 8), 0.4);
     S.cam.yaw = Math.PI; S.cam.pitch = 0.34; S.cam.dist = 30;
+    setCamMode('follow');
     for (const sh of W.SHARDS) sh.taken = false;
     S.discovered = new Set(['village']);
     S.regionName = 'Emberwick Village';
@@ -351,22 +369,22 @@
     S.mode = 'play'; S.tutStep = 0; S.tutorial = null;
     resetFeel();
     if (name === 'title') {
-      S.mode = 'title'; S.timeOfDay = 0.84;
+      S.mode = 'title'; S.timeOfDay = 0.705;
       S.player.x = 0; S.player.z = 55; S.player.y = Math.max(W.height(0, 55), 0);
-      S.cam.yaw = 2.62; S.cam.pitch = 0.40; S.cam.dist = 102;
+      S.cam.yaw = 2.62; S.cam.pitch = 0.63; S.cam.dist = 248; S.camMode = 'god';
     } else if (name === 'village') {
       S.timeOfDay = 0.70; S.quest = 1; S.shards = 2;
-      S.player.x = 6; S.player.z = 74; S.player.y = Math.max(W.height(6, 74), 0);
-      S.player.yaw = Math.PI; S.cam.yaw = Math.PI - 0.35; S.cam.pitch = 0.36; S.cam.dist = 34;
+      S.player.x = 13; S.player.z = 67; S.player.y = Math.max(W.height(13, 67), 0);
+      S.player.yaw = Math.atan2(4 - 13, 48 - 67); S.cam.yaw = S.player.yaw + 0.5; S.cam.pitch = 0.30; S.cam.dist = 40; S.camMode = 'follow';
       const line = 'Gather five star shards from the isles, then wake the old skiff at the dock.';
       S.dialogue = { name: 'Elder Mara', lines: [line], idx: 0, text: line, npcId: 'mara',
                      shown: line.length, shownF: line.length, done: true, progress: 1 };
       banner('Emberwick Village'); S.banner.alpha = 1; S.banner.age = 1.2;
     } else if (name === 'skiff') {
-      S.timeOfDay = 0.745; S.quest = 3; S.shards = 5; S.gatesDone = 1; S.riding = true;
+      S.timeOfDay = 0.71; S.quest = 3; S.shards = 5; S.gatesDone = 1; S.riding = true;
       S.player.x = -66; S.player.z = 208; S.player.y = 0.4;
       S.player.yaw = Math.atan2(-95 - -66, 190 - 208);
-      S.cam.yaw = S.player.yaw + 0.34; S.cam.pitch = 0.25; S.cam.dist = 42;
+      S.cam.yaw = S.player.yaw + 0.5; S.cam.pitch = 0.80; S.cam.dist = 92; S.camMode = 'god';
       S.speed = 30; S.moving = true; S.speedNorm = 0.75; S.fovKick = 0.78;
       vel.x = Math.sin(S.player.yaw) * 30; vel.z = Math.cos(S.player.yaw) * 30;
       S.lean = 0.16; S.skiffRoll = 0.16; S.skiff.roll = 0.16; S.skiffPitch = 0.05;
@@ -376,7 +394,7 @@
       S.discovered = new Set(W.LANDMARKS.map(l => l.id));
       S.player.x = 136; S.player.z = -124; S.player.y = Math.max(W.height(136, -124), 0);
       S.player.yaw = Math.atan2(155 - 136, -145 - -124);
-      S.cam.yaw = S.player.yaw + 0.42; S.cam.pitch = 0.15; S.cam.dist = 48;
+      S.cam.yaw = S.player.yaw + 0.42; S.cam.pitch = 0.13; S.cam.dist = 46; S.camMode = 'orbit';
       banner('Aurora Observatory'); S.banner.alpha = 1; S.banner.age = 1.2;
     } else if (name === 'sakura') {
       S.timeOfDay = 0.68; S.quest = 1; S.shards = 3;
@@ -406,7 +424,7 @@
       S.elapsed = 754; S.distance = 8420;
       S.discovered = new Set(W.LANDMARKS.map(l => l.id));
       S.player.x = 0; S.player.z = 55; S.player.y = Math.max(W.height(0, 55), 0);
-      S.cam.yaw = 2.62; S.cam.pitch = 0.4; S.cam.dist = 90;
+      S.cam.yaw = 2.62; S.cam.pitch = 0.85; S.cam.dist = 150; S.camMode = 'god';
     } else if (name === 'map') {
       S.timeOfDay = 0.72; S.quest = 1; S.shards = 3; S.mapOpen = true;
       S.player.x = -30; S.player.z = 10; S.player.y = Math.max(W.height(-30, 10), 0);
@@ -425,6 +443,9 @@
     if (e.repeat) return; // held keys must not re-fire toggles / jumps
     if (S.mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) startGame();
     else if (S.mode === 'complete' && e.code === 'Enter') { S.mode = 'play'; }
+    else if (e.code === 'Digit1' && S.mode === 'play') setCamMode('follow');
+    else if (e.code === 'Digit2' && S.mode === 'play') setCamMode('god');
+    else if (e.code === 'Digit3' && S.mode === 'play') setCamMode('orbit');
     else if (e.code === 'KeyR' && S.mode !== 'title') resetGame();
     else if (e.code === 'KeyM' && S.mode === 'play') S.mapOpen = !S.mapOpen;
     else if (e.code === 'Escape') { S.mapOpen = false; S.dialogue = null; }
@@ -444,37 +465,71 @@
     if (e.code === 'Space' && !S.player.grounded && !S.riding && S.player.vy > 4.5)
       S.player.vy *= 0.45;
   });
-  let dragging = false, lastMX = 0, lastMY = 0, dragMoved = 0;
+  let dragging = false, dragButton = 0, lastMX = 0, lastMY = 0, dragMoved = 0;
+  const activePointers = new Map();
+  let pinchDist = 0;
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    A.init(); dragging = true; dragMoved = 0; lastMX = e.clientX; lastMY = e.clientY;
+    A.init(); dragging = true; dragButton = e.button; dragMoved = 0;
+    lastMX = e.clientX; lastMY = e.clientY;
+    activePointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      pinchDist = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+    }
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', e => {
+    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (!dragging) return;
+    if (activePointers.size === 2) { // pinch: zoom + tilt
+      const pts = [...activePointers.values()];
+      const d = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+      if (pinchDist > 0 && d > 0) {
+        camTargetDist = clamp(camTargetDist * pinchDist / d, 12, 340);
+        camManualTimer = 1.6;
+      }
+      pinchDist = d;
+      dragMoved += 4;
+      return;
+    }
     const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
     dragMoved += Math.abs(dx) + Math.abs(dy);
     lastMX = e.clientX; lastMY = e.clientY;
-    if (S.mode === 'play') {
+    if (S.mode === 'play' || S.mode === 'complete') {
       // Drag moves the camera *target*; the actual camera lags behind
       // it with exponential smoothing (see updateCamera).
-      camTargetYaw -= dx * 0.0052;
-      camTargetPitch = clamp(camTargetPitch + dy * 0.0038, 0.08, 1.05);
-      camManualTimer = 1.4;
+      if (dragButton === 2 || dragButton === 1) {
+        // right / middle drag: tilt pitch + zoom (god-view adjustment)
+        camTargetPitch = clamp(camTargetPitch + dy * 0.005, -0.02, 1.45);
+        camTargetDist = clamp(camTargetDist * Math.exp(dx * 0.004), 12, 340);
+      } else {
+        camTargetYaw -= dx * 0.0052;
+        camTargetPitch = clamp(camTargetPitch + dy * 0.0038, -0.02, 1.45);
+      }
+      camManualTimer = 1.6;
       if (S.tutStep === 2 && dragMoved > 60) S.tutStep = 3;
     }
   });
-  canvas.addEventListener('pointerup', () => {
-    dragging = false;
-    if (dragMoved < 6) {
-      if (S.mode === 'title') startGame();
-      else if (S.dialogue) nextDialogue();
+  const endPointer = e => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchDist = 0;
+    if (activePointers.size === 0) {
+      dragging = false;
+      if (dragMoved < 6 && dragButton === 0) {
+        if (S.mode === 'title') startGame();
+        else if (S.dialogue) nextDialogue();
+      }
     }
-  });
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('wheel', e => {
-    // Zoom is an offset on top of the foot/skiff base distance, so the
-    // auto distance no longer fights (and erases) the player's zoom.
-    zoomOffset = clamp(zoomOffset + Math.sign(e.deltaY) * 3.5, -14, 34);
-  }, { passive: true });
+    e.preventDefault();
+    // Multiplicative zoom across the full god-view range.
+    camTargetDist = clamp(camTargetDist * Math.exp(Math.sign(e.deltaY) * 0.16), 12, 340);
+    camManualTimer = 1.6;
+  }, { passive: false });
 
   function interact() {
     if (S.dialogue) { nextDialogue(); return; }
@@ -689,11 +744,12 @@
     const P = S.player;
     camManualTimer = Math.max(0, camManualTimer - dt);
     if (S.mode === 'title' && !shot) {
-      camTargetYaw += dt * 0.055;
-      camTargetPitch = 0.34 + Math.sin(S.t * 0.16) * 0.07;
+      camTargetYaw += dt * 0.045;
+      camTargetPitch = 0.88 + Math.sin(S.t * 0.13) * 0.10; // god panorama attract
+      camTargetDist = 190;
     } else if (S.mode === 'complete' && !dragging) {
       camTargetYaw += dt * 0.12;            // slow celebratory orbit
-    } else if (!dragging && camManualTimer <= 0 && S.moving && S.mode === 'play' && !S.dialogue) {
+    } else if (S.camMode === 'follow' && !dragging && camManualTimer <= 0 && S.moving && S.mode === 'play' && !S.dialogue) {
       // Auto-follow with lag: ease behind the heading, stronger at speed,
       // but never whip around when running back toward the camera.
       const dyaw = wrapAngle(P.yaw - camTargetYaw);
@@ -702,21 +758,27 @@
         camTargetYaw += dyaw * (1 - Math.exp(-lambda * dt));
       }
     }
-    if (keys.KeyQ && S.mode === 'play') { camTargetYaw += dt * 1.7; camManualTimer = 1.4; }
+    if (S.mode === 'play') {
+      if (keys.KeyQ) { camTargetPitch = clamp(camTargetPitch - dt * 0.85, -0.02, 1.45); camManualTimer = 1.6; }
+      if (keys.KeyE && !S.dialogue) { camTargetPitch = clamp(camTargetPitch + dt * 0.85, -0.02, 1.45); camManualTimer = 1.6; }
+      if (keys.BracketLeft) { camTargetYaw += dt * 1.6; camManualTimer = 1.6; }
+      if (keys.BracketRight) { camTargetYaw -= dt * 1.6; camManualTimer = 1.6; }
+      if (keys.Equal) { camTargetDist = clamp(camTargetDist * Math.exp(-dt * 1.1), 12, 340); camManualTimer = 1.6; }
+      if (keys.Minus) { camTargetDist = clamp(camTargetDist * Math.exp(dt * 1.1), 12, 340); camManualTimer = 1.6; }
+    }
     // Actual camera chases the target: this lag is the smoothing.
     const yawLambda = dragging ? 16 : 7.5;
     camYawSmooth += wrapAngle(camTargetYaw - camYawSmooth) * (1 - Math.exp(-yawLambda * dt));
     camPitchSmooth = damp(camPitchSmooth, camTargetPitch, dragging ? 16 : 8, dt);
-    dialogueZoom = damp(dialogueZoom, S.dialogue ? -7 : 0, 3.2, dt);
+    dialogueZoom = damp(dialogueZoom, S.dialogue ? 0.78 : 1, 3.2, dt);
     let distTarget;
-    if (S.mode === 'title') distTarget = shot ? S.cam.dist : 82;
-    else if (S.mode === 'complete') distTarget = 44 + zoomOffset * 0.4;
-    else distTarget = (S.riding ? 40 : 30) + zoomOffset + dialogueZoom + S.fovKick * 5;
-    S.cam.dist = damp(S.cam.dist, clamp(distTarget, 13, 110), 2.6, dt);
+    if (S.mode === 'title') distTarget = shot ? S.cam.dist : 190;
+    else distTarget = camTargetDist * dialogueZoom + S.fovKick * 5;
+    S.cam.dist = damp(S.cam.dist, clamp(distTarget, 11, 345), 2.8, dt);
     S.cam.yaw = camYawSmooth;
     // Tiny baked-in sprint bob; the fuller signal is S.camBreath.
     const bobPitch = S.sprinting ? Math.sin(P.walkPhase * 2) * 0.006 : 0;
-    S.cam.pitch = clamp(camPitchSmooth + bobPitch, 0.05, 1.08);
+    S.cam.pitch = clamp(camPitchSmooth + bobPitch, -0.03, 1.46);
     // Lagged, velocity-led focus point for render.
     const lead = S.riding ? 0.42 : 0.30;
     const fx = P.x + vel.x * lead, fz = P.z + vel.z * lead;
@@ -1179,7 +1241,7 @@
       // tutorial coach
       const tutTexts = {
         1: 'Walk with WASD — follow the gold route on your minimap',
-        2: 'Drag the mouse to look around the archipelago',
+        2: 'Drag to orbit · wheel zoom · Q/E tilt · press 2 for GOD VIEW',
         3: 'SPACE to jump — hold it in the air to glide',
         4: 'Find Elder Mara (gold !) and press E to talk',
       };
@@ -1245,8 +1307,9 @@
 
   function resize() {
     const scale = Math.min(innerWidth / 1280, innerHeight / 800);
-    canvas.style.width = Math.floor(1280 * scale) + 'px';
-    canvas.style.height = Math.floor(800 * scale) + 'px';
+    const stage = document.getElementById('stage');
+    stage.style.width = Math.floor(1280 * scale) + 'px';
+    stage.style.height = Math.floor(800 * scale) + 'px';
   }
   addEventListener('resize', resize); resize();
 
@@ -1255,6 +1318,7 @@
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
     update(dt);
+    document.body.dataset.mode = S.mode;
     R.draw(ctx, 1280, 800, S);
     requestAnimationFrame(frame);
   }
@@ -1269,6 +1333,9 @@
     get beaconLit() { return S.beaconLit; },
     get player() { return { x: Math.round(S.player.x), z: Math.round(S.player.z), y: Math.round(S.player.y) }; },
     get discovered() { return S.discovered.size; },
+    get camMode() { return S.camMode; },
+    get cam() { return { yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist }; },
+    setCam: setCamMode,
     start: startGame,
     teleport(x, z) { S.player.x = x; S.player.z = z; S.player.y = Math.max(W.height(x, z), 0); },
     talk() { const npc = nearestNPC(); if (npc) startDialogue(npc); return !!npc; },

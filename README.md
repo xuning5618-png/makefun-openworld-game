@@ -1,0 +1,54 @@
+# Aurora Archipelago: The Ninth Beacon
+
+[![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/xuning5618-png/makefun-openworld-game/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/xuning5618-png/makefun-openworld-game/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+
+A true-3D open-world adventure across nine aurora-lit isles. Cross one
+seamless archipelago on foot and by hover-skiff: Emberwick Village, the
+Gullspire Lighthouse, a blossom shrine, sunken desert ruins, Mirrorfall
+Lake, a windmill knoll, a tide shrine, a wrecked bell-ship and the Aurora
+Observatory on the snowpeak. Follow a six-quest story — speak with Elder
+Mara, gather five star shards, wake the skiff, ride the buoy trial and
+relight the Ninth Beacon before the aurora fades.
+
+Rendered by an original pinhole-camera 3D engine on plain Canvas 2D:
+an analytic heightfield world of painter-sorted, fogged low-poly terrain,
+solid houses, lighthouse, torii gates, ruins and waterfall, a day/night
+cycle with aurora ribbons and fireflies, and a living minimap with a gold
+route plus a full parchment chart. Zero libraries, zero network, zero
+external assets — every sound is synthesized with WebAudio.
+
+## Play
+
+Open `game/index.html` in a desktop browser, or serve it:
+
+```
+node serve.ts          # http://127.0.0.1:8141/
+node main.ts           # build the make.fun dossier into ./out
+```
+
+## Controls
+
+- **WASD / arrows** move · **drag mouse** look · **wheel** camera distance
+- **SHIFT** sprint (stamina) · **SPACE** jump, hold in air to glide
+- **E** talk / light the beacon · **F** board or leave the hover-skiff
+- **M** parchment chart · **P** pause · **N** mute · **R** new voyage
+
+## Features
+
+- One seamless 520×520 world: nine named landmarks joined by lantern-lit
+  roads and causeways, discovered with banner callouts as you arrive.
+- Two ways to travel: on foot with sprint, jump and glide, or aboard a
+  hover-skiff that is faster on open water — the buoy-gate trial needs it.
+- Six-quest story chain with NPC dialogue, twelve star shards to find,
+  a compass with objective diamond, minimap gold route and full chart.
+- Day/night cycle: golden afternoons, dusk lanterns, aurora ribbons,
+  stars, fireflies and a rotating lighthouse sweep.
+- Layered synth audio: aurora pad chords, wind/water ambience, footsteps,
+  skiff hum that tracks speed, shard chimes and quest fanfares.
+- Title attract orbit, four-step tutorial coach and a completion screen
+  with shards, landmarks, time and distance.
+
+MIT licensed. Original code, art and sound — built for the make.fun
+open world game bounty.
